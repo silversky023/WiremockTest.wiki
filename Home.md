@@ -109,6 +109,8 @@ To be blunt, i am just setting a few required options to the WireMockServer and 
 
 > note : WireMockServer searches for a folder named 'mappings' in the root directory mentioned, to save the recorded files. That's why i am creating it.
 
+> note : creating the folder also plays it s part in recording/playback. We will discuss it later.
+
 ```java
 private static void startRecording()
     {
