@@ -107,6 +107,8 @@ public static void mockServerStart() throws IOException, InterruptedException
 
 To be blunt, i am just setting a few required options to the WireMockServer and starting the server. You can use any means necessary to set the options, I personally use static variables which makes it a tad bit easier. Once the mock server is started we have to ecplicitly start the recording process by calling `startRecording()` function.
 
+> note : WireMockServer searches for a folder named 'mappings' in the root directory mentioned, to save the recorded files.
+
 ```java
 private static void startRecording()
     {
