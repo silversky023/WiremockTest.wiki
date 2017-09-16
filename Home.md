@@ -2,12 +2,12 @@
 **WireMock** is used along with **Junit** to write mock test cases. 
 </br>
 
-## Introduction
+### Introduction
 **Wiremock** is generally used to stub pre-defined responses for a request and mock the test. **Wiremock-standalone** is used to record and playback the requests and responses from a service, thus mocking it.
 In this example i will explain the usage of wiremock standalone server and its configuration to achieve the **record and playback** type mocking.
 </br>
 
-## Standalone
+### Standalone
 Run the below command in command window (cmd -> windows, bash -> linux)
 
 ```bash
@@ -68,42 +68,26 @@ Example mapping .json file
 ```
 </br>
 
-## Java implementation of the standalone
+### Java implementation of the standalone
+
+HoverFly is a better alternative to WireMock, as long as you are mocking the unit tests and not the integration tests. 
+
+> UnitTests : Tests written to test all the individual functions in the service.
+
+> IntegrationTests : Tests written to test flows used in the service.
+
+HoverFly does reverse-proxying, so that we dont need to run an additional server in an additional port. But HoverFly fails at a place where you want to test the same endpoint and get different outputs. HoverFly records only one response for every request. WireMock overcomes this hassle by using a concept called Scenarios. The Scenarios lets you to record multiple responses for the same request and keeps track of them too.
+
+The flip side of WireMock is, we have to create an additional server (mock server) through which the original service is proxied and we can record the request-response through the mock server. Due to this every time we want to mock a service we have to run two servers at a time (original server and mock server). But the mockserver is light weight and does not put burden performance-wise. The creation of the mock server is taken care by WireMockServer itself, we don't have to create any additional implementation for that.
+
+### Record/Playback
+
+If you want to manually stub all the responses for a test, then using wiremock in its simplest form is more than enough. There are a bunch of examples online and they are easier to follow. But if you want to make a record/playback configuration using wiremock then a little extra configuration is needed. This configuration uses the WireMockServer class and added configurations to acheive the record/playback function.
+
+You have to manually configure the start/stop of the server and there are some additional stuff which will make your life easier (less hassle). The below code is the function that I use to start the server.
 
 ```java
-package com.example.resttest.helper;
-
-import com.github.tomakehurst.wiremock.WireMockServer;
-import com.github.tomakehurst.wiremock.common.ConsoleNotifier;
-import com.github.tomakehurst.wiremock.common.SingleRootFileSource;
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.util.Properties;
-
-/**
- * Created by Finn on 10-09-2017.
- */
-public class MockHelper
-{
-    // Logger
-    private static Logger log = LoggerFactory.getLogger(MockHelper.class);
-
-    // static fields
-    private static String wireMockRootDir = "src\\test\\resources\\";
-    private static int wireMockPort = 8080;
-    private static Boolean wireMockRecord = true;
-    private static String proxyHost = "http://localhost";
-    private static int proxyPort;
-    private static WireMockServer wireMockServer;
-
-    // methods
-    public static void mockServerStart() throws IOException, InterruptedException
+public static void mockServerStart() throws IOException, InterruptedException
     {
         log.info(" [x] Root dir : " + wireMockRootDir);
         log.info(" [x] Mock Port : " + wireMockPort);
@@ -118,8 +102,47 @@ public class MockHelper
         wireMockServer.start();
         startRecording();
     }
+```
+</br>
 
-    public static void mockServerStop()
+To be blunt, i am just setting a few required options to the WireMockServer and starting the server. You can use any means necessary to set the options, I personally use static variables which makes it a tad bit easier. Once the mock server is started we have to ecplicitly start the recording process by calling `startRecording()` function.
+
+```java
+private static void startRecording()
+    {
+        if (wireMockRecord)
+        {
+            log.info(" [x] Starting mock server recording");
+
+            wireMockServer.startRecording(proxyHost + ":" + proxyPort);
+        }
+    }
+```
+</br>
+
+I use a boolean switch 'wireMockRecord' the start and stop the recording process. Once the stubs are recorded we can just turn it OFF, so that the stubs will be played back the next time we run the tests.
+
+> note : The mock server must be started for recording as well as playback
+
+To make the code a little more easier, I start/stop the recording process by checking if the folder containing the stubs exists or not. By doing this all you need to do, to record again is delete the folder. Yes that's it!!!!!!. if the folder exists the mode will be playback else the mode will be on record.
+
+> note : If you want to run the actual test without mocking, just delete the folders and let wiremock record again. This will run the actual tests and not mock.
+
+```java
+private static void setRecord()
+    {
+        if(new File(wireMockRootDir + "mappings").exists())
+            wireMockRecord = false;
+    }
+```
+</br>
+
+> note : If you want to record again, make sure you delete the whole folder. Just deleting a few files will just fail the tests.
+
+Once all the tests are run the recording and the server must be stopped, in that order.
+
+```java
+public static void mockServerStop()
     {
         if (wireMockRecord)
         {
@@ -127,80 +150,23 @@ public class MockHelper
         }
         wireMockServer.stop();
     }
+```
+</br>
 
+If the service is in playback mode, then we don't have to stop the recording because it is not recording in the first place. 
 
-    // Helper Methods
-    private static void startRecording()
-    {
-        if (wireMockRecord)
-        {
-            log.info(" [x] Starting mock server recording");
+By now you wll have a good idea, that before the tests are run we have to start the server and the recording process if necessary and when the tests are run we have to stop the recording if necessary and the server. In Junit we can do this in two ways
+- using @BeforeClass for starting and @AfterClass for stopping
+- using @ClassRule which does the above in one line.
 
-            if (proxyPort > 0)
-                wireMockServer.startRecording(proxyHost + ":" + proxyPort);
-            else
-                wireMockServer.startRecording(proxyHost);
-        }
-    }
+To create a ClassRule, you have to create a class and implement a couple of interfaces and then implement their methods.
 
-    private static void createDirectories()
-    {
-        log.info(" [x] Creating the directories");
-        new SingleRootFileSource(wireMockRootDir + "mappings").createIfNecessary();
-//        new SingleRootFileSource(wireMockRootDir + "__files").createIfNecessary();
-    }
-
-
-    // set different options
-    public static void setOptions(int proxyPort) throws IOException
-    {
-        setRecord();
-        MockHelper.proxyPort = proxyPort;
-    }
-
-    public static void setOptions(int port, int proxyPort) throws IOException
-    {
-        setRecord();
-        MockHelper.proxyPort = proxyPort;
-        wireMockPort = port;
-    }
-
-    public static void setOptions(int port, String  proxyHost, int proxyPort) throws IOException
-    {
-        setRecord();
-        MockHelper.proxyHost = proxyHost;
-        MockHelper.proxyPort = proxyPort;
-        wireMockPort = port;
-    }
-
-    private static void setRecord()
-    {
-        if(new File(wireMockRootDir + "mappings").exists())
-            wireMockRecord = false;
-    }
-}
+```java
+public class MockClassRule implements TestRule, MethodRule
 ```
 </br>
 
 ```java
-package com.example.resttest.helper;
-
-import org.junit.rules.MethodRule;
-import org.junit.rules.TestRule;
-import org.junit.runner.Description;
-import org.junit.runners.model.FrameworkMethod;
-import org.junit.runners.model.Statement;
-import org.springframework.beans.factory.annotation.Autowired;
-
-/**
- * Created by Finn on 16-09-2017.
- */
-public class MockClassRule implements TestRule, MethodRule
-{
-    // variables declaration
-    private static int proxyPort;
-
-    // constructor
     public MockClassRule (int proxyPort)
     {
         try
@@ -212,32 +178,10 @@ public class MockClassRule implements TestRule, MethodRule
             e.printStackTrace();
         }
     }
+```
+</br>
 
-    public MockClassRule (int mockPort, int proxyPort)
-    {
-        try
-        {
-            MockHelper.setOptions(mockPort, proxyPort);
-        }
-        catch(Exception e)
-        {
-            e.printStackTrace();
-        }
-    }
-
-    public MockClassRule (int mockPort, String proxyHost, int proxyPort)
-    {
-        try
-        {
-            MockHelper.setOptions(mockPort, proxyHost, proxyPort);
-        }
-        catch(Exception e)
-        {
-            e.printStackTrace();
-        }
-    }
-
-    // methods
+```java
     @Override
     public Statement apply(Statement statement, Description description)
     {
@@ -260,11 +204,19 @@ public class MockClassRule implements TestRule, MethodRule
     {
         return this.apply(statement, Description.EMPTY);
     }
-}
 ```
 </br>
 
+This code completely dissolves the 8 liner in junit test classes and lets us configure the rules in one line.
+
 ```java
 @ClassRule
-	public static MockClassRule mockClassRule = new MockClassRule(9082, 8082);
+	public static MockClassRule mockClassRule = new MockClassRule(8082);
 ```
+
+The above line takes care of the jobs of @BeforeClass and @AfterClass. To explain it simply, the code above `statement.evaluate();` in the first overriden code, runs when the test class starts (just like @BeforeClass) and the code below ot will run after all the tests are complete (just like @AfterClass). By having this two configurations in your project, you can record/playback the tests whenever you want to.
+- one class for WireMockServer setUp
+- one for creating ClassRule.
+</br>
+
+There are still some quirks that are not convinient to me, but I am working on it. Will put them here as soon as i get them done.
