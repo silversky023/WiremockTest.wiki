@@ -1,12 +1,11 @@
 # WireMock
 **WireMock** is used along with **Junit** to write mock test cases. 
+</br>
 
-----
 ## Introduction
 **Wiremock** is generally used to stub pre-defined responses for a request and mock the test. **Wiremock-standalone** is used to record and playback the requests and responses from a service, thus mocking it.
 In this example i will explain the usage of wiremock standalone server and its configuration to achieve the **record and playback** type mocking.
-
-----
+</br>
 
 ## Standalone
 Run the below command in command window (cmd -> windows, bash -> linux)
@@ -67,123 +66,205 @@ Example mapping .json file
   "newScenarioState" : "scenario-query-160483-3"
 }
 ```
+</br>
 
-----
 ## Java implementation of the standalone
-### Starting the mock server
-To start the mock server, we can use the @BeforeClass annotation. 
-
-> note : @BeforeClass is a static method
-
-> note: Spring does not allow non-static to static injection
-
-
-Here i am using the core java utils **Properties api **to get the values from the properties file, because we need to import non-static variables into a static context and spring does not allow that. 
-By doing this, wiremock will start a mockserver and proxies the service that needs to be mocked through the mock server. For example
-- mock server - localhost:9090
-- proxied service - localhost:8082
-If we call localhost:9090/start it will run localhost:8082/start internally and gives us the output.
-By proxying through the mock server we can access wiremock's **record and playback **functionality.
 
 ```java
-	@BeforeClass
-	public static void setUp() throws IOException, InterruptedException {
-		// To get values from properties file into static context
-		Properties properties = new Properties();
-		InputStream inputStream = new FileInputStream("application.properties");
-		properties.load(inputStream);
-		// proxying BalanceService
-		MockHelper.mockServerStart(
-				properties.getProperty("wiremock.proxyHost", "localhost"),
-				Integer.parseInt(properties.getProperty("wiremock.proxyPort")),
-				Integer.parseInt(properties.getProperty("wiremock.port", "9999")));
-	}
-```
+package com.example.resttest.helper;
 
-This is the function that will be called from the test, which then starts the mock server. By setting the ** record ** flag in the application.properties file we can do the following
-- true - runs the actual test and stubs the request and response
-- false - mocks the test by playing back the recorded stubs
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.common.ConsoleNotifier;
+import com.github.tomakehurst.wiremock.common.SingleRootFileSource;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.Properties;
+
+/**
+ * Created by Finn on 10-09-2017.
+ */
+public class MockHelper
+{
+    // Logger
+    private static Logger log = LoggerFactory.getLogger(MockHelper.class);
+
+    // static fields
+    private static String wireMockRootDir = "src\\test\\resources\\";
+    private static int wireMockPort = 8080;
+    private static Boolean wireMockRecord = true;
+    private static String proxyHost = "http://localhost";
+    private static int proxyPort;
+    private static WireMockServer wireMockServer;
+
+    // methods
+    public static void mockServerStart() throws IOException, InterruptedException
+    {
+        log.info(" [x] Root dir : " + wireMockRootDir);
+        log.info(" [x] Mock Port : " + wireMockPort);
+        log.info(" [x] Proxy Port : " + proxyPort);
+        log.info(" [x] Record : " + wireMockRecord);
+        wireMockServer = new WireMockServer(WireMockConfiguration.options()
+                                            .port(wireMockPort)
+                                            .withRootDirectory(wireMockRootDir)
+                                            .notifier(new ConsoleNotifier(true)));
+        createDirectories();
+        log.info(" [x] Starting mock server");
+        wireMockServer.start();
+        startRecording();
+    }
+
+    public static void mockServerStop()
+    {
+        if (wireMockRecord)
+        {
+            wireMockServer.stopRecording();
+        }
+        wireMockServer.stop();
+    }
+
+
+    // Helper Methods
+    private static void startRecording()
+    {
+        if (wireMockRecord)
+        {
+            log.info(" [x] Starting mock server recording");
+
+            if (proxyPort > 0)
+                wireMockServer.startRecording(proxyHost + ":" + proxyPort);
+            else
+                wireMockServer.startRecording(proxyHost);
+        }
+    }
+
+    private static void createDirectories()
+    {
+        log.info(" [x] Creating the directories");
+        new SingleRootFileSource(wireMockRootDir + "mappings").createIfNecessary();
+//        new SingleRootFileSource(wireMockRootDir + "__files").createIfNecessary();
+    }
+
+
+    // set different options
+    public static void setOptions(int proxyPort) throws IOException
+    {
+        setRecord();
+        MockHelper.proxyPort = proxyPort;
+    }
+
+    public static void setOptions(int port, int proxyPort) throws IOException
+    {
+        setRecord();
+        MockHelper.proxyPort = proxyPort;
+        wireMockPort = port;
+    }
+
+    public static void setOptions(int port, String  proxyHost, int proxyPort) throws IOException
+    {
+        setRecord();
+        MockHelper.proxyHost = proxyHost;
+        MockHelper.proxyPort = proxyPort;
+        wireMockPort = port;
+    }
+
+    private static void setRecord()
+    {
+        if(new File(wireMockRootDir + "mappings").exists())
+            wireMockRecord = false;
+    }
+}
+```
+</br>
 
 ```java
-	public static void mockServerStart(String proxyHost, int proxyPort, int mockPort) throws IOException,
-			InterruptedException {
+package com.example.resttest.helper;
 
-		// setting options required by wiremock
-		MockHelper mockHelper = new MockHelper();
-		mockHelper.setOptions();
-		log.info(" [x] Root dir : " + mockHelper.wireMockRootDir);
-		// create root directories if necessary
-		createDirectories(mockHelper);
-		// initialising wiremock
-		wireMockServer = new WireMockServer(WireMockConfiguration.options()
-				.port(mockPort)
-				.withRootDirectory(mockHelper.wireMockRootDir)
-		// .notifier(new ConsoleNotifier(true))
-		);
-		wireMockServer.start();
-		log.info(" [x] Starting mock server");
-		log.info(" [x] Starting mock server recording");
-		if (mockHelper.wireMockRecord) {
-			// cleaning the previous stubs else it keeps on creating new files without deleting the older ones
-			cleanDirectories(mockHelper);
-			wireMockServer.startRecording("http://" + proxyHost + ":" + proxyPort);
-		}
-	}
+import org.junit.rules.MethodRule;
+import org.junit.rules.TestRule;
+import org.junit.runner.Description;
+import org.junit.runners.model.FrameworkMethod;
+import org.junit.runners.model.Statement;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * Created by Finn on 16-09-2017.
+ */
+public class MockClassRule implements TestRule, MethodRule
+{
+    // variables declaration
+    private static int proxyPort;
+
+    // constructor
+    public MockClassRule (int proxyPort)
+    {
+        try
+        {
+            MockHelper.setOptions(proxyPort);
+        }
+        catch(Exception e)
+        {
+            e.printStackTrace();
+        }
+    }
+
+    public MockClassRule (int mockPort, int proxyPort)
+    {
+        try
+        {
+            MockHelper.setOptions(mockPort, proxyPort);
+        }
+        catch(Exception e)
+        {
+            e.printStackTrace();
+        }
+    }
+
+    public MockClassRule (int mockPort, String proxyHost, int proxyPort)
+    {
+        try
+        {
+            MockHelper.setOptions(mockPort, proxyHost, proxyPort);
+        }
+        catch(Exception e)
+        {
+            e.printStackTrace();
+        }
+    }
+
+    // methods
+    @Override
+    public Statement apply(Statement statement, Description description)
+    {
+        return new Statement()
+        {
+            @Override
+            public void evaluate() throws Throwable
+            {
+                MockHelper.mockServerStart();
+
+                statement.evaluate();
+
+                MockHelper.mockServerStop();
+            }
+        };
+    }
+
+    @Override
+    public Statement apply(Statement statement, FrameworkMethod frameworkMethod, Object o)
+    {
+        return this.apply(statement, Description.EMPTY);
+    }
+}
 ```
-
-### Stopping the mock server
-To stop the mock server we can use the @AfterClass annotation
-> note: @AfterClass is a static method
+</br>
 
 ```java
-	@AfterClass
-	public static void shutdown() throws IOException, InterruptedException {
-		MockHelper.mockServerStop();
-		Thread.sleep(5000);
-	}
+@ClassRule
+	public static MockClassRule mockClassRule = new MockClassRule(9082, 8082);
 ```
-
-This is the function that wil be called by the @AfterClass method. 
-When stub recording is turned on, the function stops stops the recording and then the server and during the mock testing, the function can directly stop the server.
-
-```java
-	public static void mockServerStop() throws IOException
-	{
-		MockHelper mockHelper = new MockHelper();
-		mockHelper.setOptions();
-		if (mockHelper.wireMockRecord)
-		{
-			wireMockServer.stopRecording();
-		}
-		wireMockServer.stop();
-	}			
-```
-
-----
-## Usage
-Start the tests with the **record flag** set to ** true**, this will start the recording process and stubs the requests and responses. This will also run the actual tests.
-To mock the tests with the already stubbed data, start the test with the **record flag** set to **false**.
-
-----
-### Scenarios
-When there are *more than one step* in a test invloving the *same request, *wiremock names each request with a scenario name and point it towards the next one. Example
-
-```json
-  "uuid" : "f7215f1b-0764-4fd3-81f0-ae48b61ad980",
-  "persistent" : true,
-  "scenarioName" : "scenario-query-160483",
-  "requiredScenarioState" : "Started",
-  "newScenarioState" : "scenario-query-160483-2"
-```
-
-```json
-  "uuid" : "1e926959-3dce-41ab-a2ae-bcb97395b0de",
-  "persistent" : true,
-  "scenarioName" : "scenario-query-160483",
-  "requiredScenarioState" : "scenario-query-160483-2",
-  "newScenarioState" : "scenario-query-160483-3"
-```
-
-By doing this, when the tests are mocked, the sequence of the *request-response* is maintained.
-
-----
