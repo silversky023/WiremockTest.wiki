@@ -70,21 +70,21 @@ Example mapping .json file
 
 ### Java implementation of the standalone
 
-HoverFly is a better alternative to WireMock, as long as you are mocking the unit tests and not the integration tests. 
+**HoverFly** is a better alternative to WireMock, as long as you are mocking the unit tests and not the integration tests. 
 
 > UnitTests : Tests written to test all the individual functions in the service.
 
 > IntegrationTests : Tests written to test flows used in the service.
 
-HoverFly does reverse-proxying, so that we dont need to run an additional server in an additional port. But HoverFly fails at a place where you want to test the same endpoint and get different outputs. HoverFly records only one response for every request. WireMock overcomes this hassle by using a concept called Scenarios. The Scenarios lets you to record multiple responses for the same request and keeps track of them too.
+HoverFly does **reverse-proxying**, so that we dont need to run an additional server in an additional port. But HoverFly fails at a place where you want to test the same endpoint and get different outputs. HoverFly records only one response for every request. WireMock overcomes this hassle by using a concept called **Scenarios**. The Scenarios lets you to record multiple responses for the same request and keeps track of them too.
 
-The flip side of WireMock is, we have to create an additional server (mock server) through which the original service is proxied and we can record the request-response through the mock server. Due to this every time we want to mock a service we have to run two servers at a time (original server and mock server). But the mockserver is light weight and does not put burden performance-wise. The creation of the mock server is taken care by WireMockServer itself, we don't have to create any additional implementation for that.
+The flip side of WireMock is, we have to create an **additional server** (mock server) through which the original service is proxied and we can record the request-response through the mock server. Due to this every time we want to mock a service we have to run two servers at a time (original server and mock server). But the mockserver is light weight and does not put burden performance-wise. The creation of the mock server is taken care by WireMockServer itself, we don't have to create any additional implementation for that.
 
 ### Record/Playback
 
 If you want to manually stub all the responses for a test, then using wiremock in its simplest form is more than enough. There are a bunch of examples online and they are easier to follow. But if you want to make a record/playback configuration using wiremock then a little extra configuration is needed. This configuration uses the WireMockServer class and added configurations to acheive the record/playback function.
 
-You have to manually configure the start/stop of the server and there are some additional stuff which will make your life easier (less hassle). The below code is the function that I use to start the server.
+You have to manually configure the **start/stop** of the server and there are some additional stuff which will make your life easier (less hassle). The below code is the function that I use to start the server.
 
 ```java
 public static void mockServerStart() throws IOException, InterruptedException
@@ -124,11 +124,11 @@ private static void startRecording()
 ```
 </br>
 
-I use a boolean switch 'wireMockRecord' the start and stop the recording process. Once the stubs are recorded we can just turn it OFF, so that the stubs will be played back the next time we run the tests.
+I use a boolean switch `wireMockRecord` the start and stop the recording process. Once the stubs are recorded we can just turn it OFF, so that the stubs will be played back the next time we run the tests.
 
 > note : The mock server must be started for recording as well as playback
 
-To make the code a little more easier, I start/stop the recording process by checking if the folder containing the stubs exists or not. By doing this all you need to do, to record again is delete the folder. Yes that's it!!!!!!. if the folder exists the mode will be playback else the mode will be on record.
+To make the code a little more easier, I start/stop the recording process by checking if the **folder containing the stubs exists or not**. By doing this all you need to do, to record again is delete the folder. Yes that's it!!!!!!. if the folder exists the mode will be playback else the mode will be on record.
 
 > note : If you want to run the actual test without mocking, just delete the folders and let wiremock record again. This will run the actual tests and not mock.
 
@@ -143,7 +143,7 @@ private static void setRecord()
 
 > note : If you want to record again, make sure you delete the whole folder. Just deleting a few files will just fail the tests.
 
-Once all the tests are run the recording and the server must be stopped, in that order.
+Once all the tests are run, the recording and the server must be stopped, in that order.
 
 ```java
 public static void mockServerStop()
@@ -211,14 +211,16 @@ public class MockClassRule implements TestRule, MethodRule
 ```
 </br>
 
-This code completely dissolves the 8 liner in junit test classes and lets us configure the rules in one line.
+This code completely dissolves the **8 liner** in junit test classes and lets us configure the rules in **one line**.
 
 ```java
 @ClassRule
 	public static MockClassRule mockClassRule = new MockClassRule(8082);
 ```
 
-The above line takes care of the jobs of @BeforeClass and @AfterClass. To explain it simply, the code above `statement.evaluate();` in the first overriden code, runs when the test class starts (just like @BeforeClass) and the code below ot will run after all the tests are complete (just like @AfterClass). By having this two configurations in your project, you can record/playback the tests whenever you want to.
+> note : Default port for mock server is 8080. We can manually specify port using `WireMockConfiguration.options().port(<port>)`
+
+The above line takes care of the jobs of @BeforeClass and @AfterClass. To explain it simply, the code above `statement.evaluate();` in the first overriden code, runs when the test class starts (just like @BeforeClass) and the code below it will run after all the tests are complete (just like @AfterClass). By having this two configurations in your project, you can record/playback the tests whenever you want to.
 - one class for WireMockServer setUp
 - one for creating ClassRule.
 </br>
